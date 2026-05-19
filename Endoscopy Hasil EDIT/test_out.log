@@ -1,0 +1,11 @@
+
+-> Open in browser: http://127.0.0.1:5002
+Features:
+   • No scroll jump when selecting frames
+   • Real-time label counts
+   • Each cluster scrolls independently
+   • Fully editable labeled frames
+   • Output: manual_labels_noise.csv
+
+ * Serving Flask app 'step3_labeling'
+ * Debug mode: off

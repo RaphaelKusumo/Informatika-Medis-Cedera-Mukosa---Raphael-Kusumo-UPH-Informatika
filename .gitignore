@@ -1,0 +1,24 @@
+# Python dan Virtual Environment
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Folder Input dan Video (Jangan upload file berukuran raksasa)
+Input/
+Video Inferensi/
+*.mp4
+*.avi
+*.mov
+
+# Folder Output, Dataset, dan Model Training
+output/
+*.pt
+*.keras
+
+# Konfigurasi lokal dan IDE
+.vscode/
+.idea/
+.DS_Store

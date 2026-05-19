@@ -1,0 +1,201 @@
+# ===================================================================
+# Konfigurasi Path Global
+# ===================================================================
+paths:
+  # Input directory for videos
+  video_input: "./Input"
+
+  # base output for this case
+  base_output_dir: "./output/bleeding04"
+
+  # step1 extracted frames (used by step2)
+  step1_extract_dir: "{{paths.base_output_dir}}/step1_extract"
+
+  # step2 clustered frames (used by step2 and step3)
+  step2_clustered_frames: "{{paths.base_output_dir}}/step2_cluster"
+
+  # final labels CSV (in base_output_dir)
+  labels_csv: "{{paths.base_output_dir}}/labels.csv"
+
+  # cluster mapping and manual noise files (in base_output_dir, NOT in step2_cluster)
+  cluster_labels_map_csv: "{{paths.base_output_dir}}/cluster_labels_map.csv"
+  manual_noise_labels_csv: "{{paths.base_output_dir}}/manual_labels_noise.csv"
+
+step2:
+  min_cluster_size: 3   # backward-compatible
+  hsv:
+    bins: [8, 8, 8]        # HSV histogram bins (H, S, V)
+    resize: [64, 64]       # resize untuk ekstraksi fitur
+    ranges:
+      - [0, 180]
+      - [0, 256]
+      - [0, 256]
+  umap:
+    n_components: 2
+    n_neighbors: 10
+    min_dist: 0.05
+    metric: "manhattan"
+    random_state: 42
+  hdbscan:
+    min_cluster_size: 3
+    min_samples: 2
+    cluster_selection_method: "eom"
+    gen_min_span_tree: true
+
+step3:
+  host: "127.0.0.1"
+  port: 5002
+  debug: false
+
+# ===================================================================
+# Konfigurasi Step 1: Ekstraksi Frame
+# ===================================================================
+step1:
+  # Path ke video yang akan diproses
+  video_path: "{{paths.video_input}}"
+  # Sub-direktori untuk menyimpan frame hasil ekstraksi
+  output_dir_subdir: "{{paths.step1_extract_dir}}"
+  # Frame rate yang akan diekstrak (frame per detik)
+  fps: 5
+  # Ukuran gambar untuk di-resize sebelum ekstraksi fitur
+  img_size: 224
+  # Jumlah gambar yang diproses dalam satu batch
+  batch_size: 32
+  # Ukuran cluster minimum untuk HDBSCAN
+  min_cluster_size: 30
+  # Jumlah sampel frame yang akan ditampilkan per cluster
+  samples_per_cluster: 5
+
+
+# ===================================================================
+# Konfigurasi Step 2: Re-clustering & Pelabelan (MERGED: HSV / UMAP / HDBSCAN + paths)
+# ===================================================================
+step2:
+  # Sub-direktori frame (output dari step1)
+  frames_dir_subdir: "{{paths.step1_extract_dir}}"
+
+  # Sub-path ke file CSV untuk menyimpan label
+  labels_csv_dir: "{{paths.labels_csv}}"
+
+  # Jumlah minimum frame dalam sebuah cluster (fallback)
+  min_cluster_size: 3
+
+  # Quality Control (QC) untuk menyaring frame buruk
+  qc:
+    blur:
+      enabled: true
+      threshold: 15.0       # Variance of Laplacian (< 15 = blur, cocok untuk mukosa halus)
+    exposure:
+      enabled: true
+      min_mean: 20.0        # Histogram Mean (< 20 = underexposed/terlalu gelap)
+      max_mean: 215.0       # Histogram Mean (> 215 = overexposed)
+
+  # Pre-labeling berbasis warna untuk frame pendarahan
+  color_filtering:
+    enabled: true
+    bleeding:
+      min_red_ratio: 0.70   # Darah menutupi >= 70% frame
+      hue_ranges:
+        - [0, 10]
+        - [160, 180]
+      min_saturation: 100
+      min_value: 50
+
+  # Ekstraksi HSV (dipakai oleh step2_cluster.py)
+  hsv:
+    bins: [8, 8, 8]        # HSV histogram bins (H, S, V)
+    resize: [64, 64]       # resize untuk ekstraksi fitur (lebar, tinggi)
+    ranges:
+      - [0, 180]
+      - [0, 256]
+      - [0, 256]
+
+  # UMAP params
+  umap:
+    n_components: 2
+    n_neighbors: 10
+    min_dist: 0.05
+    metric: "manhattan"
+    random_state: 42
+
+  # HDBSCAN params
+  hdbscan:
+    min_cluster_size: 3
+    min_samples: 2
+    cluster_selection_method: "eom"
+    gen_min_span_tree: true
+
+# ===================================================================
+# Konfigurasi Step 3: Pelabelan Interaktif (Flask App)
+# ===================================================================
+step3:
+  # Sub-path ke file CSV label yang akan diedit
+  labels_csv_subdir: "{{paths.labels_csv_dir}}"
+  # Sub-direktori frame untuk ditampilkan
+  frames_dir_subdir: "{{paths.step1_extract_dir}}"
+  host: "127.0.0.1"
+  port: 5002
+  debug: false
+
+# ===================================================================
+# Konfigurasi Step 4: Pembuatan Dataset (Train/Valid Split)
+# ===================================================================
+step4:
+  # Sub-path ke file CSV label final (output dari step3)
+  labels_csv_subdir: "{{paths.labels_csv_subdir}}"
+  # Sub-direktori frame
+  frames_dir_subdir: "{{paths.step1_frames_subdir}}"
+  # Sub-direktori output untuk menyimpan dataset train/valid
+  output_dir_subdir: "{{paths.step4_dataset_output}}"
+  # Proporsi data yang akan dijadikan set validasi (misal: 0.2 berarti 20%)
+  test_size: 0.2
+  # Seed untuk proses random split agar hasilnya konsisten
+  random_state: 42
+
+# ===================================================================
+# Konfigurasi Step 5: Training Head Classifier
+# ===================================================================
+step5:
+  # Sub-direktori dataset (output dari step4)
+  data_dir_subdir: "{{paths.step4_dataset_output}}"
+  # Direktori untuk menyimpan model hasil training
+  output_dir_subdir: "step5_train_head/mobilenetV2"
+  # Ukuran input gambar
+  img_size: 224
+  # Batch size
+  batch_size: 16
+  # Jumlah epoch
+  epochs: 40
+  # Learning rate awal
+  lr: 0.001
+  # Dropout rate di head classifier
+  dropout: 0.4
+  # Patience untuk early stopping
+  patience: 8
+  # Random seed untuk reproduktifitas
+  seed: 42
+
+# ===================================================================
+# Konfigurasi Step 6: Fine-tuning Model
+# ===================================================================
+step6:
+  # Sub-direktori dataset (output dari step4)
+  data_dir_subdir: "{{paths.step4_dataset_output}}"
+  # Sub-path ke model hasil training head (output dari step5)
+  head_model_path_subdir: "step5_train_head/mobilenetV2/best_model_head.keras"
+  # Direktori untuk menyimpan model hasil fine-tuning
+  output_dir_subdir: "step6_finetune/mobilenetV2"
+  # Ukuran input gambar
+  img_size: 224
+  # Batch size
+  batch_size: 16
+  # Jumlah epoch
+  epochs: 20
+  # Learning rate untuk fine-tuning (lebih kecil dari training head)
+  lr: 0.00001
+  # Nama layer untuk mulai unfreeze (dari sini ke atas akan dilatih)
+  unfreeze_from: "block_14_add"
+  # Patience untuk early stopping
+  patience: 5
+  # Random seed
+  seed: 42

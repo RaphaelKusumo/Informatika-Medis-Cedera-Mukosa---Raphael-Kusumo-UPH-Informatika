@@ -1,0 +1,12 @@
+ultralytics
+opencv-python
+PyYAML
+pandas
+numpy
+scikit-learn
+umap-learn
+hdbscan
+Flask
+matplotlib
+tensorflow
+Pillow
